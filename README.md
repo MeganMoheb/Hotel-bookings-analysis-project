@@ -64,3 +64,43 @@ Each script loads/cleans the raw CSV via `data_prep.py` and writes its chart(s) 
 - `Hotel_Questions_7_to_10.zip` and `11-14 (1).zip` used slightly different styles; both normalized to the same data prep and naming.
 - Q15-Q20 were extracted from `hotel_analysis.ipynb` (last 3 questions) and `notebooks/project.ipynb` (existing team work).
 - `question_1.py` in one archive was empty/corrupt in extraction; a valid Q1 version was recovered from the other archive.
+
+## Part 2 – Cancellation Prediction with Machine Learning (KNIME)
+
+**Goal:** predict whether a booking will be canceled (`is_canceled`: 1 = canceled, 0 = kept) and decide which model works better: a Decision Tree or a Random Forest.
+
+![KNIME ML workflow](04_KNIME/Screenshots/ML_workflow.png)
+
+### Workflow steps
+1. **CSV Reader** loads the cleaned bookings table (86,622 rows).
+2. **Column Filter** removes columns that leak the answer or add noise:
+   - `reservation_status`, `reservation_status_date`, `estimated_revenue` (leakage)
+   - `country`, `country_name`, `agent`, `company` (too many categories)
+   - `booking_date`, `arrival_date`, `arrival_date_month` (raw or duplicate dates)
+   - `adr_outlier`, `lead_time_outlier`, `nights_outlier` (helper flags)
+3. **Number to String** converts `is_canceled` to a categorical target.
+4. **Table Partitioner** splits the data 70% train (60,635 rows) / 30% test (25,987 rows), stratified on `is_canceled`, seed 42.
+5. **Decision Tree Learner / Predictor** (Gini index, MDL pruning).
+6. **Random Forest Learner / Predictor** (100 trees).
+7. **Scorer** evaluates each model on the same test set.
+
+### Results (class 1 = canceled)
+
+| Metric | Decision Tree | Random Forest |
+|---|---|---|
+| Accuracy | 0.803 | **0.819** |
+| Cohen's kappa | 0.469 | **0.517** |
+| Precision | 0.688 | **0.719** |
+| Recall | 0.527 | **0.568** |
+| F1 score | 0.597 | **0.635** |
+
+The Random Forest caught 301 more real cancellations and raised 121 fewer false alarms, so it is the recommended model. The Decision Tree is kept as a simpler baseline that is easier to explain.
+
+### Files
+- `04_KNIME/Hotel_ML.knwf` – the ML workflow (open in KNIME via *File → Import KNIME Workflow*)
+- `04_KNIME/Hotel_Booking_Analysis.knwf` – the descriptive analysis / ETL workflow
+- `05_Results/Hotel_ML_Results_Export.xlsx` – metrics, confusion matrices, and predictions
+- `05_Results/Why Random Forest Is the Better Model – Hotel Cancellation Prediction.pdf` – full comparison
+
+### Limitations
+Both models still miss many cancellations (the Random Forest misses about 43%). The numbers come from a single train/test split and were not checked with cross-validation.
